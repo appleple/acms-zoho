@@ -75,4 +75,26 @@ final class ClientConfigTest extends DatabaseTestCase
             $this->resolveResourcePathWith('/var/www/html/')
         );
     }
+
+    #[Test]
+    #[TestDox('現在のブログに紐づくトークン ID だけが所有確認を通る')]
+    public function verifiesTokenOwnership(): void
+    {
+        $this->insertTestData('config', [
+            'config_key' => 'zoho_token_id',
+            'config_value' => '4242',
+            'config_blog_id' => BID,
+        ]);
+        $client = $this->clientWithoutConstructor();
+
+        $this->assertTrue($client->isTokenOwnedByBlog(4242, BID));
+        $this->assertFalse($client->isTokenOwnedByBlog(1, BID));
+    }
+
+    #[Test]
+    #[TestDox('トークン未設定のブログでは所有確認が常に失敗する')]
+    public function ownershipFailsWhenNoTokenConfigured(): void
+    {
+        $this->assertFalse($this->clientWithoutConstructor()->isTokenOwnedByBlog(4242, BID));
+    }
 }
