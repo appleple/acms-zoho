@@ -492,6 +492,17 @@ class Client
         return (string) preg_replace('#/oauth/v2/token$#', '', $tokenUrl);
     }
 
+    /**
+     * 指定トークンが、指定ブログに紐づく（config の zoho_token_id と一致する）ものか判定する。
+     * 他ブログのトークンを操作させないための所有確認に使う。
+     */
+    public function isTokenOwnedByBlog(int $tokenId, int $bid): bool
+    {
+        $owned = $this->getTokenIdByBid($bid);
+
+        return $owned !== null && (int) $owned === $tokenId;
+    }
+
     public function getTokenIdByBid(int $bid)
     {
         $sql = SQL::newSelect('config', 'config_value');

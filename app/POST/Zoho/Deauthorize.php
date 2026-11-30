@@ -27,6 +27,11 @@ class Deauthorize extends ACMS_POST
         try {
             // Zoho Clientの作成とトークンIDの設定
             $zohoClient = new ZohoClient();
+            // 現在のブログに紐づくトークン以外は解除させない（POST 値は信用しない）
+            if (!$zohoClient->isTokenOwnedByBlog((int)$tokenId, BID)) {
+                $this->addError('このブログの認証情報ではありません。');
+                return $this->Post;
+            }
             $zohoClient->setTokenId((int)$tokenId);
 
             // 初期化はしない。Zoho 側で API 設定（Sandbox 等）を先に削除済みだと
