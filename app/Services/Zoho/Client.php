@@ -21,7 +21,6 @@ use com\zoho\crm\api\dc\Environment;
 use com\zoho\api\logger\LogBuilder;
 use com\zoho\api\logger\Levels;
 use com\zoho\api\authenticator\Token;
-use com\zoho\crm\api\Initializer;
 use com\zoho\crm\api\exception\SDKException;
 use Acms\Plugins\Zoho\Services\Zoho\Store\CustomFileStore;
 use Acms\Plugins\Zoho\Services\Zoho\Store;
@@ -281,27 +280,30 @@ class Client
         $this->store->updateUserName($tokenId, $userName);
     }
 
+    /**
+     * 認証を解除する（ストアから保存済みトークンを削除する）
+     *
+     * Zoho 側で API クライアント（Sandbox 等）を先に削除した場合、リフレッシュトークンは既に無効で
+     * SDK の初期化が失敗する。解除はローカルのトークン削除だけで完結させ、SDK の初期化状態には依存しない。
+     * SDK のメモリ上のユーザー設定はリクエスト終了で破棄されるため、解除対象にしない。
+     *
+     * @throws \RuntimeException 削除対象のトークンIDが分からない、または削除に失敗した場合
+     */
     public function deauthorize(): bool
     {
         try {
-            // 初期化済みであることを確認
-            if (!Initializer::getInitializer()) {
-                throw new \RuntimeException('Zohoクライアントが初期化されていません。');
-            }
-
-            // トークンを取得
-            $token = $this->buildToken();
-
-            // 初期化解除
-            Initializer::removeUserConfiguration($token);
-
-            // FileStore からトークン削除
             $fileStore = new CustomFileStore($this->tokenPresistencePath);
             if ($this->tokenId) {
-                $fileStore->removeTokenById($this->tokenId);
-            } else {
-                // トークンIDが設定されていない場合、現在のリフレッシュトークンに関連するトークンを検索して削除
+                try {
+                    $fileStore->removeTokenById($this->tokenId);
+                } catch (SDKException $e) {
+                    // 既にストアから消えている場合は解除済みとして扱う
+                    Logger::warning('【Zoho plugin】削除対象のトークンがストアに見つかりませんでした。', ['tokenId' => $this->tokenId]);
+                }
+            } elseif ($this->refreshToken) {
                 $fileStore->removeTokenByRefreshToken($this->refreshToken);
+            } else {
+                throw new \RuntimeException('削除対象のトークンを特定できません。');
             }
 
             return true;
