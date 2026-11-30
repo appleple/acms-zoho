@@ -7,7 +7,6 @@ use Acms\Plugins\Zoho\Services\Zoho\RequiresAdministrator;
 use Acms\Services\Facades\Logger;
 use Acms\Services\Facades\Common;
 use Acms\Plugins\Zoho\Services\Zoho\Client as ZohoClient;
-use com\zoho\crm\api\Initializer;
 
 class Deauthorize extends ACMS_POST
 {
@@ -30,19 +29,8 @@ class Deauthorize extends ACMS_POST
             $zohoClient = new ZohoClient();
             $zohoClient->setTokenId((int)$tokenId);
 
-            // トークンIDから初期化（パラメータなしで呼び出すとストアからトークン情報を取得）
-            $zohoClientExists = $zohoClient->initialize();
-
-            // 初期化
-            if ($zohoClientExists === null) {
-                throw new \RuntimeException('Zohoクライアントの初期化に失敗しました。');
-            }
-
-            // Zoho SDKが初期化されているか確認
-            if (Initializer::getInitializer() === null) {
-                throw new \RuntimeException('Zoho SDKが初期化されていません。先に認証を行ってください。');
-            }
-
+            // 初期化はしない。Zoho 側で API 設定（Sandbox 等）を先に削除済みだと
+            // リフレッシュトークンが無効で初期化が失敗し、解除できなくなるため。
             // トークンを削除
             $zohoClient->deauthorize();
 

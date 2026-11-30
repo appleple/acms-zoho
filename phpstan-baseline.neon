@@ -67,12 +67,6 @@ parameters:
 			path: app/Hook.php
 
 		-
-			message: '#^Strict comparison using \=\=\= between com\\zoho\\crm\\api\\Initializer and null will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: app/POST/Zoho/Deauthorize.php
-
-		-
 			message: '#^Method Acms\\Plugins\\Zoho\\POST\\Zoho\\Module\:\:post\(\) should return Field_Validation but return statement is missing\.$#'
 			identifier: return.missing
 			count: 1
@@ -267,17 +261,11 @@ parameters:
 		-
 			message: '#^Negated boolean expression is always false\.$#'
 			identifier: booleanNot.alwaysFalse
-			count: 2
-			path: app/Services/Zoho/Client.php
-
-		-
-			message: '#^Only booleans are allowed in a negated boolean, Acms\\Plugins\\Zoho\\Services\\Zoho\\Store given\.$#'
-			identifier: booleanNot.exprNotBoolean
 			count: 1
 			path: app/Services/Zoho/Client.php
 
 		-
-			message: '#^Only booleans are allowed in a negated boolean, com\\zoho\\crm\\api\\Initializer given\.$#'
+			message: '#^Only booleans are allowed in a negated boolean, Acms\\Plugins\\Zoho\\Services\\Zoho\\Store given\.$#'
 			identifier: booleanNot.exprNotBoolean
 			count: 1
 			path: app/Services/Zoho/Client.php
