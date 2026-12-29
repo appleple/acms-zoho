@@ -77,6 +77,12 @@ class FieldApi extends ApiBase
                             'read_only' => $field->getReadOnly() === true,
                         ];
 
+                        // 選択リストの選択肢（選択リスト外の値を送ったときの警告に使う）
+                        $pickListValues = $this->extractPickListValues($dataTypeValue, $field->getPickListValues());
+                        if ($pickListValues !== null) {
+                            $fieldData['pick_list_values'] = $pickListValues;
+                        }
+
                         $result[] = $fieldData;
                     }
 
@@ -109,6 +115,38 @@ class FieldApi extends ApiBase
         }
 
         return [];
+    }
+
+    /**
+     * 選択リスト（単一・複数）の選択肢を、照合用の値の一覧として取り出す。
+     * Zoho は表示値（display_value）と実際の値（actual_value）が異なる場合があるため、両方を含める。
+     *
+     * @param string|null $dataType フィールドのデータタイプ
+     * @param array<int, \com\zoho\crm\api\fields\PickListValue>|null $pickListValues SDK の選択肢
+     * @return array<int, string>|null 選択肢の一覧。選択リスト以外や選択肢が無い場合は null
+     */
+    private function extractPickListValues(?string $dataType, ?array $pickListValues): ?array
+    {
+        if (!in_array($dataType, ['picklist', 'multiselectpicklist'], true)) {
+            return null;
+        }
+        if ($pickListValues === null || $pickListValues === []) {
+            return null;
+        }
+
+        $values = [];
+        foreach ($pickListValues as $pickListValue) {
+            // SDK の PHPDoc 上は string だが、未設定の場合は実際には null が返る
+            /** @var array<int, string|null> $candidates */
+            $candidates = [$pickListValue->getDisplayValue(), $pickListValue->getActualValue()];
+            foreach ($candidates as $value) {
+                if ($value !== null && !in_array($value, $values, true)) {
+                    $values[] = $value;
+                }
+            }
+        }
+
+        return $values;
     }
 
     /**

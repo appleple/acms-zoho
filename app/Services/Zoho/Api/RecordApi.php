@@ -3,6 +3,7 @@
 namespace Acms\Plugins\Zoho\Services\Zoho\Api;
 
 use Acms\Plugins\Zoho\Services\Zoho\Api\FieldApi;
+use Acms\Plugins\Zoho\Services\Zoho\Client;
 use Acms\Plugins\Zoho\Services\Zoho\Models\Record;
 use Acms\Services\Facades\Logger;
 use Acms\Services\Facades\Common;
@@ -23,6 +24,9 @@ class RecordApi extends ApiBase
 {
     /** @var array モジュールごとのフィールドメタデータキャッシュ */
     private $fieldMetadataCache = [];
+
+    /** @var array<string, array<string, array<int, string>>> モジュールごとの選択リストの選択肢 [module => [apiName => 選択肢]] */
+    private $pickListValuesCache = [];
 
     /**
      * ユニークキーでレコードを検索
@@ -398,6 +402,7 @@ class RecordApi extends ApiBase
         $fields = $fieldApi->getModuleFields($moduleApiName);
 
         $metadata = [];
+        $pickListValues = [];
         foreach ($fields as $field) {
             $apiName = $field['api_name'] ?? null;
             $dataType = $field['data_type'] ?? null;
@@ -405,10 +410,54 @@ class RecordApi extends ApiBase
             if ($apiName && $dataType) {
                 $metadata[$apiName] = $dataType;
             }
+            // 古いキャッシュには pick_list_values が無い（その場合は選択肢の照合を行わない）
+            if ($apiName && isset($field['pick_list_values']) && is_array($field['pick_list_values'])) {
+                $pickListValues[$apiName] = $field['pick_list_values'];
+            }
         }
 
         $this->fieldMetadataCache[$moduleApiName] = $metadata;
+        $this->pickListValuesCache[$moduleApiName] = $pickListValues;
         return $metadata;
+    }
+
+    /**
+     * 選択リストフィールドの選択肢を取得
+     *
+     * @param string $moduleApiName モジュールAPI名
+     * @param string $fieldApiName フィールドAPI名
+     * @return array<int, string>|null 選択肢の一覧。分からない場合は null
+     */
+    private function getPickListValues(string $moduleApiName, string $fieldApiName): ?array
+    {
+        $this->getFieldMetadata($moduleApiName);
+        return $this->pickListValuesCache[$moduleApiName][$fieldApiName] ?? null;
+    }
+
+    /**
+     * 送信する値のうち、選択リストに無い値を返す
+     *
+     * @param mixed $value 送信する値（複数選択の場合は配列）
+     * @param array<int, string>|null $allowedValues 選択肢の一覧。null の場合は判定しない
+     * @return array<int, string> 選択リストに無い値
+     */
+    private function findUnlistedPickListValues($value, ?array $allowedValues): array
+    {
+        if ($allowedValues === null) {
+            return [];
+        }
+
+        $unlisted = [];
+        foreach (is_array($value) ? $value : [$value] as $item) {
+            if (!is_scalar($item)) {
+                continue;
+            }
+            if (!in_array((string) $item, $allowedValues, true)) {
+                $unlisted[] = (string) $item;
+            }
+        }
+
+        return $unlisted;
     }
 
     /**
@@ -495,6 +544,17 @@ class RecordApi extends ApiBase
             } elseif ($record->isPicklistField($apiName) || $dataType === 'picklist' || $dataType === 'multiselectpicklist') {
                 // ピックリストフィールドはChoiceオブジェクトとして設定
                 // multiselectpicklist は Choice オブジェクトの配列として送信
+                if (!Client::isPickListValidationEnabled()) {
+                    // 選択リスト検証が無効のときは、選択リストに無い値もそのまま送り、警告だけ残す
+                    $unlistedValues = $this->findUnlistedPickListValues($value, $this->getPickListValues($scope, $apiName));
+                    if ($unlistedValues !== []) {
+                        Logger::warning('【Zoho plugin】Zoho の選択リストに無い値を送信します。', [
+                            'module' => $scope,
+                            'apiName' => $apiName,
+                            'value' => $unlistedValues,
+                        ]);
+                    }
+                }
                 if (is_array($value)) {
                     $fieldValue = array_map(fn($v) => new Choice($v), $value);
                 } else {
