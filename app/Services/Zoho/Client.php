@@ -9,6 +9,7 @@ use Acms\Services\Facades\Logger;
 use Acms\Services\Facades\LocalStorage;
 use com\zoho\api\authenticator\OAuthBuilder;
 use com\zoho\crm\api\InitializeBuilder;
+use com\zoho\crm\api\SDKConfigBuilder;
 use com\zoho\crm\api\dc\USDataCenter;
 use com\zoho\crm\api\dc\EUDataCenter;
 use com\zoho\crm\api\dc\INDataCenter;
@@ -88,6 +89,38 @@ class Client
         $this->ensureResourceDirectory($this->resourcePath);
 
         $this->store = new CustomFileStore($this->tokenPresistencePath);
+    }
+
+    /**
+     * Zoho SDK の選択リスト検証（pickListValidation）を有効にするかどうかを返す。
+     * 環境変数 ZOHO_PICKLIST_VALIDATION で切り替える。未設定時は true。
+     *
+     * true: 選択リストに無い値を送ると SDK がエラーにする（従来動作）。
+     * false: SDK は検証せずそのまま送る。プラグイン側で警告ログを残す（RecordApi 参照）。
+     *
+     * @return bool
+     */
+    public static function isPickListValidationEnabled(): bool
+    {
+        return self::sanitizePickListValidation(env('ZOHO_PICKLIST_VALIDATION', 'true'));
+    }
+
+    /**
+     * 環境変数 ZOHO_PICKLIST_VALIDATION の値を真偽値に正規化する。
+     * FILTER_VALIDATE_BOOLEAN が偽とみなす値（false / 0 / off / no。大文字・前後の空白を許容）のときだけ false。
+     * 空や解釈できない値は、従来動作を変えないよう true とする。
+     *
+     * @param string $value
+     * @return bool
+     */
+    public static function sanitizePickListValidation(string $value): bool
+    {
+        // Why not filter_var の結果をそのまま返す: 空文字も false になり、値を空にした .env で検証が外れる
+        if (trim($value) === '') {
+            return true;
+        }
+        // 解釈できない値は null になるため、false と明示されたときだけ無効にする
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== false;
     }
 
     public function getTokenStore(): string
@@ -237,6 +270,11 @@ class Client
 
             $token = $this->buildToken((bool) $this->grantToken);
 
+            // 選択リスト検証は env（ZOHO_PICKLIST_VALIDATION）で切り替える。既定は true（SDK の既定と同じ）。
+            $sdkConfig = (new SDKConfigBuilder())
+                ->pickListValidation(self::isPickListValidationEnabled())
+                ->build();
+
             /**
              * トークンの初期化
              * アクセストークンが切れている場合、リフレッシュトークンを使用して新しいアクセストークンを取得
@@ -245,7 +283,7 @@ class Client
                 ->environment($environment)
                 ->token($token)
                 ->store($this->store->getStore())
-                // ->SDKConfig($sdkConfig)
+                ->SDKConfig($sdkConfig)
                 ->resourcePath($this->resourcePath)
                 ->logger($logger)
                 // ->requestProxy($requestProxy)
