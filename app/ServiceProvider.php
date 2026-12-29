@@ -7,6 +7,12 @@ use Acms\Services\Common\HookFactory;
 use Acms\Services\Common\InjectTemplate;
 use Acms\Services\Facades\Config;
 use Acms\Services\Facades\Application;
+use Acms\Services\Facades\Common;
+use Acms\Services\Facades\Logger;
+use Acms\Plugins\Zoho\Services\Zoho\Api as ZohoApi;
+use Acms\Plugins\Zoho\Services\Zoho\Client as ZohoClient;
+use Acms\Plugins\Zoho\Services\Zoho\Migration\LegacyFormConfig;
+use Acms\Plugins\Zoho\Services\Zoho\Migration\LegacyFormConfigMigrator;
 
 class ServiceProvider extends ACMS_App
 {
@@ -108,7 +114,58 @@ class ServiceProvider extends ACMS_App
      */
     public function update()
     {
+        $this->migrateLegacyFormConfig();
+
         return true;
+    }
+
+    /**
+     * Ver. 2 系で保存されたフォーム設定を Ver. 3 系の形式に移行する
+     *
+     * 2 系は Zoho の項目を表示名で保存していたため、API 名への変換に Zoho の項目一覧が要る。
+     * Zoho に接続できず取得できなかった場合は例外を投げてアップデートを失敗させ、接続を直したあとで
+     * 同じアップデート操作からやり直せるようにする（移行済みのフォームは再実行しても変わらない）。
+     * 設定されたタブが Zoho に無いなど、やり直しても変わらない見送りではアップデートを止めない。
+     *
+     * @throws \RuntimeException
+     */
+    private function migrateLegacyFormConfig(): void
+    {
+        $fieldApi = null;
+        $isUnavailable = false;
+        // 2 系形式のフォームが無いサイトでは Zoho に接続しないよう、項目一覧が必要になってから初期化する
+        $fieldsProvider = function (string $moduleApiName) use (&$fieldApi, &$isUnavailable): array {
+            if ($isUnavailable) {
+                return [];
+            }
+            try {
+                if ($fieldApi === null) {
+                    $zohoClient = new ZohoClient();
+                    $zohoClient->initialize();
+                    if (is_null($zohoClient->getAccessToken())) {
+                        $isUnavailable = true;
+                        return [];
+                    }
+                    $fieldApi = (new ZohoApi($zohoClient))->field();
+                }
+                return $fieldApi->getModuleFields($moduleApiName);
+            } catch (\Exception $e) {
+                $isUnavailable = true;
+                Logger::warning('【Zoho plugin】フォーム設定の移行で Zoho に接続できませんでした。', Common::exceptionArray($e));
+                return [];
+            }
+        };
+
+        $migrator = new LegacyFormConfigMigrator(new LegacyFormConfig($fieldsProvider));
+        $summary = $migrator->migrate(BID);
+
+        if ($summary->connectionFailed) {
+            throw new \RuntimeException(
+                'Zoho に接続できず項目一覧を取得できなかったため、Ver. 2 系のフォーム設定を移行できませんでした（フォーム ID: '
+                . implode(', ', $summary->failedFormIds)
+                . '）。Zoho との連携を確認してから、もう一度アップデートしてください。'
+            );
+        }
     }
 
     /**
