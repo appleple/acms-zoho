@@ -28,13 +28,17 @@ final class ClientPickListValidationTest extends TestCase
         return [
             'true' => ['true', true],
             '数値の 1' => ['1', true],
+            'on' => ['on', true],
+            'yes' => ['yes', true],
             '空は true' => ['', true],
+            '空白だけは true' => ['   ', true],
             '解釈できない値は true' => ['unknown', true],
             'false' => ['false', false],
             '数値の 0' => ['0', false],
             'off' => ['off', false],
             'no' => ['no', false],
             '大文字・空白は正規化される' => ['  FALSE ', false],
+            '大文字の Off' => ['Off', false],
         ];
     }
 

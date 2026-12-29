@@ -108,7 +108,7 @@ class Client
 
     /**
      * 環境変数 ZOHO_PICKLIST_VALIDATION の値を真偽値に正規化する。
-     * false / 0 / off / no（大文字・前後の空白を許容）のときだけ false。
+     * FILTER_VALIDATE_BOOLEAN が偽とみなす値（false / 0 / off / no。大文字・前後の空白を許容）のときだけ false。
      * 空や解釈できない値は、従来動作を変えないよう true とする。
      *
      * @param string $value
@@ -116,7 +116,12 @@ class Client
      */
     public static function sanitizePickListValidation(string $value): bool
     {
-        return !in_array(strtolower(trim($value)), ['false', '0', 'off', 'no'], true);
+        // Why not filter_var の結果をそのまま返す: 空文字も false になり、値を空にした .env で検証が外れる
+        if (trim($value) === '') {
+            return true;
+        }
+        // 解釈できない値は null になるため、false と明示されたときだけ無効にする
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== false;
     }
 
     public function getTokenStore(): string
